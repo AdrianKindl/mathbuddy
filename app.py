@@ -662,7 +662,14 @@ def render_running() -> None:
         st.rerun(scope="app")  # render_tests() completes and saves the run
     st.metric("Time left", math.ceil(remaining_seconds(run, now)))
     st.header(state.current_task.text, anchor=False)
-    answer_form("", on_submit, on_skip)
+    # Spec 022: the numpad for touch devices gets only the answer's digit count.
+    answer_form(
+        "",
+        on_submit,
+        on_skip,
+        numpad_digits=len(str(abs(state.current_task.answer))),
+        attempt=state.attempt,
+    )
 
     if state.show_hint:
         st.warning(IGNORED_HINT)

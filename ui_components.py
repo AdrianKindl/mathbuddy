@@ -6,12 +6,24 @@ behave the same.
 """
 
 from collections.abc import Callable
+from html import escape
 
 import streamlit as st
 
 EXAMPLE_SEED = 7  # a fixed seed, so an example does not change on every rerun
 FLASH_COLORS = {"green": "rgb(22, 163, 74)", "red": "rgb(220, 38, 38)"}
 FLASH_MS = 700
+# The browser media query for phones and tablets (spec 022). The same one is in
+# design.css and design.js; a laptop with a mouse never matches it.
+TOUCH_QUERY = "(hover: none) and (pointer: coarse)"
+# The numpad keys in reading order: (data-mb-key, shown text).
+NUMPAD_KEYS = (
+    ("7", "7"), ("8", "8"), ("9", "9"),
+    ("4", "4"), ("5", "5"), ("6", "6"),
+    ("1", "1"), ("2", "2"), ("3", "3"),
+    ("ok", "OK"), ("0", "0"), ("back", "⌫"),
+)  # fmt: skip
+NUMPAD_LABELS = {"back": "Delete last digit", "ok": "Submit answer"}
 
 
 def pick(widget, label: str, options, key: str, **options_for_widget) -> str:
@@ -103,16 +115,44 @@ def example_box(prompt: str, text: str) -> None:
 # "answer", "submit" and "skip", "tr_" gives "tr_answer", "tr_submit", … ---
 
 
+def numpad_html(prefix: str, digits: int, attempt: int) -> str:
+    """The on-screen numpad for touch devices (spec 022). Markup only.
+
+    design.js does the typing in the browser, so a tap never reruns the app.
+    `digits` is the number of digits of the correct answer (for the automatic
+    submit) – the answer itself never goes to the browser. `attempt` changes
+    with every answer, so the browser knows when the next task has arrived.
+    """
+    if digits < 1:
+        raise ValueError("A numpad needs a digit count of at least 1")
+    keys = "".join(
+        f'<button type="button" class="mb-key mb-key-{value}" data-mb-key="{value}"'
+        + (f' aria-label="{NUMPAD_LABELS[value]}"' if value in NUMPAD_LABELS else "")
+        + f">{text}</button>"
+        for value, text in NUMPAD_KEYS
+    )
+    return (
+        f'<div class="mb-numpad" data-mb-numpad="" data-mb-prefix="{escape(prefix)}" '
+        f'data-mb-digits="{int(digits)}" data-mb-attempt="{int(attempt)}" '
+        f'role="group" aria-label="Numpad">{keys}</div>'
+    )
+
+
 def answer_form(
     prefix: str,
     on_submit: Callable[[], None],
     on_skip: Callable[[], None],
     placeholder: str | None = None,
+    numpad_digits: int | None = None,
+    attempt: int = 0,
 ) -> None:
+    """With `numpad_digits`, touch devices get the numpad under the field (spec 022)."""
     with st.form(f"{prefix}answer_form", clear_on_submit=True, border=False):
         st.text_input(
             "Answer", key=f"{prefix}answer", autocomplete="off", placeholder=placeholder
         )
+        if numpad_digits is not None:
+            st.html(numpad_html(prefix, numpad_digits, attempt))
         submit_column, skip_column = st.columns(2)
         # Submit comes first, because Enter triggers the first button in a form.
         submit_column.form_submit_button(
@@ -151,10 +191,14 @@ def answer_focus(prefix: str, attempt: int) -> None:
     """Put the cursor back in the answer field. Clicking a button would move it away.
 
     `attempt` must change with every answer, so the script runs again.
+    On a touch device with our numpad (spec 022) the field is not focused, so
+    the phone's own keyboard never opens; everywhere else nothing changes.
     """
     st.html(
         f"""<script data-attempt="{attempt}">
         requestAnimationFrame(() => {{
+            if (window.matchMedia("{TOUCH_QUERY}").matches
+                && document.querySelector('[data-mb-numpad][data-mb-prefix="{prefix}"]')) return;
             document.querySelector(".st-key-{prefix}answer input")?.focus();
         }});
         </script>""",

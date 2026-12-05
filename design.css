@@ -1944,3 +1944,145 @@ body,
     animation: mb-hiccup-fade 1.4s linear forwards;
   }
 }
+
+/* ---------- 21. Numpad for the running test on touch devices (spec 022) ---------- */
+
+/* Laptops and desktops: no numpad, and its block takes no space. */
+[data-testid="stElementContainer"]:has(.mb-numpad) {
+  display: none;
+}
+
+/* Phones and tablets (no hover, a finger as pointer). The same query is in design.js. */
+@media (hover: none) and (pointer: coarse) {
+  .stApp [data-testid="stElementContainer"]:has(.mb-numpad) {
+    display: block;
+    width: 100%;
+  }
+  /* Calm, like a number-trainer app (iPhone review): no panel, flat pill keys,
+     regular-weight digits. The key colour comes from the text colour, so light
+     and dark themes both work. */
+  .mb-numpad {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 2px 0;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .mb-numpad button {
+    min-height: 52px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mb-text) 11%, transparent);
+    color: var(--mb-text);
+    font-family: var(--mb-display);
+    font-size: 1.5rem;
+    font-weight: 400;
+    line-height: 1;
+    box-shadow: none;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.08s, transform 0.08s var(--mb-ease);
+  }
+  .mb-numpad button:active,
+  .mb-numpad button.is-pressed {
+    background: color-mix(in srgb, var(--mb-text) 22%, transparent);
+    transform: scale(0.97);
+  }
+  .mb-numpad .mb-key-ok {
+    background: color-mix(in srgb, var(--mb-primary) 26%, transparent);
+    color: var(--mb-primary-ink);
+    font-size: 1.15rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+  .mb-numpad .mb-key-ok:active,
+  .mb-numpad .mb-key-ok.is-pressed {
+    background: color-mix(in srgb, var(--mb-primary) 42%, transparent);
+  }
+  .mb-numpad .mb-key-back {
+    background: color-mix(in srgb, var(--mb-red) 22%, transparent);
+    color: var(--mb-red);
+    font-size: 1.35rem;
+  }
+  .mb-numpad .mb-key-back:active,
+  .mb-numpad .mb-key-back.is-pressed {
+    background: color-mix(in srgb, var(--mb-red) 36%, transparent);
+  }
+  /* The answer that was just sent stays shown over the (now empty) field until
+     the next task arrives; it never takes a tap. */
+  .stApp .st-key-answer [data-testid="stTextInputRootElement"][data-mb-echo] {
+    position: relative;
+  }
+  .stApp .st-key-answer [data-testid="stTextInputRootElement"][data-mb-echo]::after {
+    content: attr(data-mb-echo);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    opacity: 1;
+    pointer-events: none;
+    color: var(--mb-text);
+    font-family: var(--mb-display);
+    font-size: 1.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  /* While the numpad is shown: OK replaces Submit, and the field shows no
+     "Press Enter" hint. */
+  .stApp:has([data-mb-numpad]) [data-testid="stColumn"]:has(.st-key-submit) {
+    display: none;
+  }
+  .stApp:has([data-mb-numpad]) .st-key-answer [data-testid="InputInstructions"] {
+    display: none;
+  }
+  /* It all fits on a small phone (375 x 667): the tab bar is hidden during the
+     test – leaving a section ends a test anyway, "Abort test" stays – and the
+     spacing is tighter. */
+  .stApp:has([data-mb-numpad]) .st-key-nav {
+    display: none;
+  }
+  .stApp:has([data-mb-numpad]) [data-testid="stMainBlockContainer"] {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom)) !important;
+  }
+  .stApp:has([data-mb-numpad]) [data-testid="stMain"] [data-testid="stVerticalBlock"] {
+    gap: 0.45rem;
+  }
+  .stApp:has([data-mb-numpad]) [data-testid="stMain"] [data-testid="stElementContainer"]:has(> [data-testid="stHeading"]) > [data-testid="stHeading"] {
+    padding: 1.2rem 1rem 1.3rem;
+  }
+  .stApp:has([data-mb-numpad]) [data-mb-timer] {
+    padding: 0.3rem 1rem 0.3rem 0.3rem;
+  }
+  .stApp:has([data-mb-numpad]) [data-mb-timer] [data-testid="stMetricValue"] {
+    width: 48px;
+    height: 48px;
+    font-size: 1.25rem;
+  }
+  .stApp:has([data-mb-numpad]) .st-key-answer [data-testid="stTextInputRootElement"] {
+    min-height: 54px;
+  }
+  .stApp:has([data-mb-numpad]) .st-key-answer input {
+    height: 50px;
+  }
+  .stApp:has([data-mb-numpad]) [data-testid="stForm"] [data-testid="stHorizontalBlock"] button {
+    min-height: 46px;
+  }
+  :root[data-mb-embedded] .stApp:has([data-mb-numpad]) [data-testid="stMainBlockContainer"] {
+    padding-bottom: calc(3.4rem + env(safe-area-inset-bottom)) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-numpad button:active,
+  .mb-numpad button.is-pressed {
+    transform: none;
+  }
+}
