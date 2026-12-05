@@ -431,6 +431,112 @@
     }, true);
   }
 
+  // --- Numpad (spec 022): our own keys for the running test on touch devices ---
+  // Browser only: a tap never reruns the app. A digit goes into Streamlit's
+  // answer field as if it was typed; OK, or the answer's last digit, presses
+  // Submit, which is what Enter does. The server still decides everything.
+  const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
+  const setFieldValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+  const NUMPAD_UNLOCK_MS = 1500;
+  let lockedAttempt = null; // after a submit: the attempt whose task was answered
+  let lockedUntil = 0;
+  let echoAttempt = null; // the attempt whose answer is still shown in the field
+
+  function numpadField(pad) {
+    const prefix = pad.dataset.mbPrefix || "";
+    return doc.querySelector(`.st-key-${prefix}answer input`);
+  }
+  function numpadType(field, text) {
+    setFieldValue.call(field, text); // React only notices a value from the native setter
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function numpadSubmit(pad) {
+    const prefix = pad.dataset.mbPrefix || "";
+    const submit = doc.querySelector(`.st-key-${prefix}submit button`);
+    if (!submit) return;
+    // Until the next task arrives (a new attempt), taps would land in the old
+    // task's field and be cleared, so the keys wait – for at most 1.5 s.
+    lockedAttempt = pad.dataset.mbAttempt;
+    lockedUntil = Date.now() + NUMPAD_UNLOCK_MS;
+    // The form empties the field as it sends. The whole number stays visible
+    // over the field (design.css draws data-mb-echo) until the next task arrives.
+    const field = numpadField(pad);
+    const box = field && field.closest('[data-testid="stTextInputRootElement"]');
+    if (box && field.value) {
+      box.setAttribute("data-mb-echo", field.value);
+      echoAttempt = pad.dataset.mbAttempt;
+    }
+    submit.click();
+  }
+  function clearEcho(pad, field) {
+    const box = field.closest('[data-testid="stTextInputRootElement"]');
+    if (!box || !box.hasAttribute("data-mb-echo") || pad.dataset.mbAttempt === echoAttempt) return;
+    box.removeAttribute("data-mb-echo");
+    echoAttempt = null;
+  }
+  function numpadLocked(pad) {
+    return pad.dataset.mbAttempt === lockedAttempt && Date.now() < lockedUntil;
+  }
+  function numpadPress(key) {
+    const pad = key.closest("[data-mb-numpad]");
+    const field = pad && numpadField(pad);
+    if (!field || numpadLocked(pad)) return;
+    const value = key.dataset.mbKey;
+    const current = field.value || "";
+    if (value === "back") {
+      if (current) numpadType(field, current.slice(0, -1));
+      return;
+    }
+    if (value === "ok") {
+      numpadSubmit(pad);
+      return;
+    }
+    const digits = Number(pad.dataset.mbDigits) || 0;
+    if (digits && current.length >= digits) return;
+    const next = current + value;
+    numpadType(field, next);
+    if (digits && next.length >= digits) numpadSubmit(pad); // automatic submit
+  }
+  function pressedState(key) {
+    key.classList.add("is-pressed");
+    clearTimeout(key.__mbPressed);
+    key.__mbPressed = setTimeout(() => key.classList.remove("is-pressed"), 140);
+  }
+  // Touch devices: the field shows the digits, but never opens the phone's keyboard.
+  function prepareNumpad() {
+    if (!touch.matches) return;
+    doc.querySelectorAll("[data-mb-numpad]").forEach((pad) => {
+      const field = numpadField(pad);
+      if (!field) return;
+      if (field.getAttribute("inputmode") !== "none") field.setAttribute("inputmode", "none");
+      if (!field.hasAttribute("readonly")) field.setAttribute("readonly", "");
+      if (doc.activeElement === field) field.blur();
+      clearEcho(pad, field);
+    });
+  }
+  if (!doc.__mbNumpadBound) {
+    doc.__mbNumpadBound = true;
+    // Capture phase on the document, like the logo (021): it works however
+    // often Streamlit redraws the keys, and nothing on the way can stop it.
+    doc.addEventListener("pointerdown", (event) => {
+      const key = event.target.closest && event.target.closest("[data-mb-numpad] [data-mb-key]");
+      if (!key) return;
+      event.preventDefault(); // no focus, no keyboard, no text selection
+      key.__mbHandled = true;
+      pressedState(key);
+      numpadPress(key);
+    }, true);
+    // A click after that pointerdown is ignored; a click without one (a
+    // screen reader, a switch control) presses the key.
+    doc.addEventListener("click", (event) => {
+      const key = event.target.closest && event.target.closest("[data-mb-numpad] [data-mb-key]");
+      if (!key) return;
+      event.preventDefault();
+      if (key.__mbHandled) key.__mbHandled = false;
+      else numpadPress(key);
+    }, true);
+  }
+
   // --- Run everything after Streamlit changes the page ---
   function scan() {
     syncTheme();
@@ -441,6 +547,7 @@
     popChanged();
     celebrations();
     greet();
+    prepareNumpad();
   }
   let queued = false;
   function schedule() {
@@ -462,6 +569,14 @@
         if (node.tagName === "STYLE") onStyle(node);
         else if (node.querySelectorAll) node.querySelectorAll("style").forEach(onStyle);
       }
+    }
+    // The kept answer goes as soon as the next task is there, without waiting
+    // for the next animation frame (spec 022).
+    if (echoAttempt !== null) {
+      doc.querySelectorAll("[data-mb-numpad]").forEach((pad) => {
+        const field = numpadField(pad);
+        if (field) clearEcho(pad, field);
+      });
     }
     schedule();
   }).observe(doc.body, { childList: true, subtree: true, characterData: true });
