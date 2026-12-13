@@ -2073,6 +2073,12 @@ body,
   .stApp:has([data-mb-numpad]) :is(.st-key-answer, .st-key-tr_answer, .st-key-kn_answer, .st-key-tb_answer, .st-key-chain_answer) [data-testid="InputInstructions"] {
     display: none;
   }
+  /* With the numpad the field shows only what is typed: no hint such as
+     "Whole number" (iPhone review of 023). Laptops keep their hint. */
+  .stApp:has([data-mb-numpad]) :is(.st-key-answer, .st-key-tr_answer, .st-key-kn_answer, .st-key-tb_answer, .st-key-chain_answer) input::placeholder {
+    color: transparent;
+    opacity: 0;
+  }
   /* It all fits on a small phone (375 x 667): the tab bar is hidden during the
      test – leaving a section ends a test anyway, "Abort test" stays – and the
      spacing is tighter. */

@@ -65,6 +65,11 @@ Where the screen is taller than the phone (Number Chain with its rules above,
 Sudoku 9 × 9), a numpad that appears below the fold is scrolled into view
 once, so every key can be tapped without scrolling first.
 
+### Only the typed number in the field (iPhone review)
+Adrian found the field's hint ("Whole number", "Decimal, e.g. 12.5", ...)
+irritating next to the numpad. On touch devices with a numpad the hint is not
+shown; the field shows only what is typed. Laptops keep their hint.
+
 ### Same as in 022
 Native value setter + `input` event, the lock until the next task arrives
 (`data-mb-attempt`), the kept answer shown until then, no 300 ms delay, no

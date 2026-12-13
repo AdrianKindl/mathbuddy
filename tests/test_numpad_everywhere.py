@@ -478,6 +478,19 @@ def test_stylesheet_hides_submit_only_where_ok_replaces_it():
         assert key in rule.group(1)
 
 
+def test_numpad_fields_show_no_placeholder_on_touch_devices():
+    """iPhone review of 023: only the typed number appears in the field."""
+    touch = touch_blocks(design.stylesheet())
+    rule = re.search(r"\.stApp:has\(\[data-mb-numpad\]\) :is\(([^)]*)\) input::placeholder\s*\{([^}]*)\}", touch)
+    assert rule
+    for key in ("st-key-answer", "st-key-tr_answer", "st-key-kn_answer", "st-key-tb_answer", "st-key-chain_answer"):
+        assert key in rule.group(1)
+    assert "color: transparent" in rule.group(2)
+    # Outside the touch rules the placeholder style of laptops stays as it was.
+    css = design.stylesheet()
+    assert "input::placeholder {" in css[: css.index("21. Numpad")]
+
+
 def test_stylesheet_keeps_the_answer_visible_in_every_field():
     touch = touch_blocks(design.stylesheet())
     assert re.search(r'\.stApp \[data-testid="stTextInputRootElement"\]\[data-mb-echo\]::after', touch)
