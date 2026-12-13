@@ -34,6 +34,7 @@ from textbook import (
 )
 from textbook_content import CATEGORIES, Article, category_of, get_article, get_category
 from ui_components import (
+    NumpadKeys,
     back_button,
     card_header,
     list_rows,
@@ -59,7 +60,26 @@ PLACEHOLDERS = {
     AnswerType.ESTIMATE: "Your estimate",
 }
 
+# Spec 023: the articles whose answers can be negative get a minus key on the
+# touch numpad. tests/test_numpad_everywhere.py checks it against the generator.
+NEGATIVE_ARTICLES = frozenset({"B2", "C1", "C4"})
+
 state = st.session_state
+
+
+def numpad_for(task) -> NumpadKeys | None:
+    """The touch numpad for a task, or None for a multiple-choice task (spec 023)."""
+    if task.kind == AnswerType.CHOICE:
+        return None
+    minus = ("minus",) if task.article_id in NEGATIVE_ARTICLES else ()
+    if task.kind == AnswerType.DECIMAL:
+        # The digit count of the answer as shown, e.g. "−19.0 %" -> 3.
+        digits = sum(character.isdigit() for character in answer_text(task))
+        return NumpadKeys(digits=max(1, digits), left=(*minus, "."))
+    if task.kind == AnswerType.ESTIMATE:
+        # A good estimate can have another digit count than the exact result.
+        return NumpadKeys(digits=1, left=(*minus, "ok"), auto_submit=False)
+    return NumpadKeys(digits=len(str(abs(task.answer))), left=(*minus, "ok"))
 
 
 def _shown(text: str) -> str:
@@ -123,6 +143,7 @@ PRACTICE = Practice(
     hint=lambda task: HINTS[task.kind],
     placeholder=lambda task: PLACEHOLDERS.get(task.kind),
     is_choice=lambda task: task.kind == AnswerType.CHOICE,
+    numpad=numpad_for,
     length=ROUND_LENGTH,
 )
 

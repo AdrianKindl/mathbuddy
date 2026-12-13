@@ -6,6 +6,7 @@ behave the same.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from html import escape
 
 import streamlit as st
@@ -16,14 +17,36 @@ FLASH_MS = 700
 # The browser media query for phones and tablets (spec 022). The same one is in
 # design.css and design.js; a laptop with a mouse never matches it.
 TOUCH_QUERY = "(hover: none) and (pointer: coarse)"
-# The numpad keys in reading order: (data-mb-key, shown text).
-NUMPAD_KEYS = (
+# The numpad keys in reading order: (data-mb-key, shown text). The bottom row is
+# [left key(s)] 0 ⌫; Tests have OK on the left (spec 022).
+NUMPAD_DIGIT_ROWS = (
     ("7", "7"), ("8", "8"), ("9", "9"),
     ("4", "4"), ("5", "5"), ("6", "6"),
     ("1", "1"), ("2", "2"), ("3", "3"),
-    ("ok", "OK"), ("0", "0"), ("back", "⌫"),
 )  # fmt: skip
-NUMPAD_LABELS = {"back": "Delete last digit", "ok": "Submit answer"}
+NUMPAD_KEYS = (*NUMPAD_DIGIT_ROWS, ("ok", "OK"), ("0", "0"), ("back", "⌫"))
+# Keys that can sit on the left of the bottom row (spec 023), with their text.
+NUMPAD_LEFT_KEYS = {"ok": "OK", ".": ".", "/": "/", "minus": "−"}
+NUMPAD_LABELS = {
+    "back": "Delete last digit",
+    "ok": "Submit answer",
+    ".": "Decimal point",
+    "/": "Fraction bar",
+    "minus": "Minus sign",
+}
+
+
+@dataclass(frozen=True)
+class NumpadKeys:
+    """What a numpad needs for one task (spec 023).
+
+    `digits` is the digit count of the answer as it is shown, `left` the key(s)
+    left of the 0, and `auto_submit` whether the answer is sent at that count.
+    """
+
+    digits: int
+    left: tuple[str, ...] = ("ok",)
+    auto_submit: bool = True
 
 
 def pick(widget, label: str, options, key: str, **options_for_widget) -> str:
@@ -115,25 +138,62 @@ def example_box(prompt: str, text: str) -> None:
 # "answer", "submit" and "skip", "tr_" gives "tr_answer", "tr_submit", … ---
 
 
-def numpad_html(prefix: str, digits: int, attempt: int) -> str:
-    """The on-screen numpad for touch devices (spec 022). Markup only.
+def _key_button(value: str, text: str) -> str:
+    css = {".": "point", "/": "slash"}.get(value, value)
+    label = f' aria-label="{NUMPAD_LABELS[value]}"' if value in NUMPAD_LABELS else ""
+    return (
+        f'<button type="button" class="mb-key mb-key-{css}" data-mb-key="{value}"{label}>'
+        f"{text}</button>"
+    )
+
+
+def numpad_html(
+    prefix: str,
+    digits: int,
+    attempt: int,
+    left: tuple[str, ...] = ("ok",),
+    auto_submit: bool = True,
+) -> str:
+    """The on-screen numpad for touch devices (spec 022, 023). Markup only.
 
     design.js does the typing in the browser, so a tap never reruns the app.
     `digits` is the number of digits of the correct answer (for the automatic
     submit) – the answer itself never goes to the browser. `attempt` changes
     with every answer, so the browser knows when the next task has arrived.
+    `left` is the key, or two keys sharing the cell, left of the 0: "ok", ".",
+    "/" or "minus". Without `auto_submit` the digit count is left out.
     """
     if digits < 1:
         raise ValueError("A numpad needs a digit count of at least 1")
-    keys = "".join(
-        f'<button type="button" class="mb-key mb-key-{value}" data-mb-key="{value}"'
-        + (f' aria-label="{NUMPAD_LABELS[value]}"' if value in NUMPAD_LABELS else "")
-        + f">{text}</button>"
-        for value, text in NUMPAD_KEYS
-    )
+    if not 1 <= len(left) <= 2 or any(value not in NUMPAD_LEFT_KEYS for value in left):
+        raise ValueError(f"Unknown left keys for a numpad: {left!r}")
+    digit_keys = "".join(_key_button(value, text) for value, text in NUMPAD_DIGIT_ROWS)
+    left_keys = "".join(_key_button(value, NUMPAD_LEFT_KEYS[value]) for value in left)
+    if len(left) == 2:
+        left_keys = f'<div class="mb-split">{left_keys}</div>'
+    keys = digit_keys + left_keys + _key_button("0", "0") + _key_button("back", "⌫")
+    count = f'data-mb-digits="{int(digits)}" ' if auto_submit else ""
+    ok = 'data-mb-ok="" ' if "ok" in left else ""
     return (
         f'<div class="mb-numpad" data-mb-numpad="" data-mb-prefix="{escape(prefix)}" '
-        f'data-mb-digits="{int(digits)}" data-mb-attempt="{int(attempt)}" '
+        f'{count}data-mb-attempt="{int(attempt)}" {ok}'
+        f'role="group" aria-label="Numpad">{keys}</div>'
+    )
+
+
+def cell_numpad_html(size: int, attempt: int) -> str:
+    """The numpad for a Sudoku grid (spec 023): one key per number, 1 to `size`.
+
+    A key fills the selected empty cell and commits it at once, like typing
+    the number and pressing Enter.
+    """
+    if not 1 <= size <= 9:
+        raise ValueError("A Sudoku numpad has 1 to 9 keys")
+    rows = [list(range(start, min(start + 3, size + 1))) for start in range(1, size + 1, 3)]
+    keys = "".join(_key_button(str(n), str(n)) for row in reversed(rows) for n in row)
+    return (
+        f'<div class="mb-numpad mb-numpad-cells" data-mb-numpad="" data-mb-target="cell" '
+        f'data-mb-digits="1" data-mb-attempt="{int(attempt)}" '
         f'role="group" aria-label="Numpad">{keys}</div>'
     )
 
@@ -145,14 +205,16 @@ def answer_form(
     placeholder: str | None = None,
     numpad_digits: int | None = None,
     attempt: int = 0,
+    numpad_left: tuple[str, ...] = ("ok",),
+    numpad_auto: bool = True,
 ) -> None:
-    """With `numpad_digits`, touch devices get the numpad under the field (spec 022)."""
+    """With `numpad_digits`, touch devices get the numpad under the field (spec 022, 023)."""
     with st.form(f"{prefix}answer_form", clear_on_submit=True, border=False):
         st.text_input(
             "Answer", key=f"{prefix}answer", autocomplete="off", placeholder=placeholder
         )
         if numpad_digits is not None:
-            st.html(numpad_html(prefix, numpad_digits, attempt))
+            st.html(numpad_html(prefix, numpad_digits, attempt, numpad_left, numpad_auto))
         submit_column, skip_column = st.columns(2)
         # Submit comes first, because Enter triggers the first button in a form.
         submit_column.form_submit_button(

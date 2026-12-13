@@ -41,6 +41,7 @@ class Practice:
         hint: Callable,  # (task) -> text shown for input that is not evaluated
         placeholder: Callable = lambda task: None,
         is_choice: Callable = lambda task: False,
+        numpad: Callable = lambda task: None,  # (task) -> ui_components.NumpadKeys or None
         length: int = 10,
     ) -> None:
         self.prefix = prefix
@@ -58,6 +59,7 @@ class Practice:
         self.hint = hint
         self.placeholder = placeholder
         self.is_choice = is_choice
+        self.numpad = numpad
         self.length = length
 
     def key(self, name: str) -> str:
@@ -108,13 +110,32 @@ class Practice:
 
     # --- Callbacks ---
 
+    def running(self) -> bool:
+        """False once the round has ended (saved, or left): it is cleared then.
+
+        A tap that was already on its way at that moment still reaches the old
+        button's callback on the next rerun (like 018 for Tests, spec 023).
+        """
+        practice_round = state.get(self.key("round"))
+        return (
+            state.get(self.key("screen")) == "running"
+            and practice_round is not None
+            and practice_round.status != "completed"
+        )
+
     def on_submit(self) -> None:
+        if not self.running():
+            return
         self._apply(*self.submit_answer(state[self.key("round")], state[self.key("answer")]))
 
     def on_choice(self, label: str) -> None:
+        if not self.running():
+            return
         self._apply(*self.submit_answer(state[self.key("round")], label))
 
     def on_skip(self) -> None:
+        if not self.running():
+            return
         self._apply(*self.skip_task(state[self.key("round")]))
 
     def on_leave_round(self) -> None:
@@ -155,8 +176,17 @@ class Practice:
                               args=(label,), width="stretch")  # fmt: skip
             st.button("Skip", key=self.key("skip"), on_click=self.on_skip)
         else:
-            answer_form(self.prefix, self.on_submit, self.on_skip,
-                        placeholder=self.placeholder(task))  # fmt: skip
+            keys = self.numpad(task)  # spec 023: the touch numpad, or None
+            answer_form(
+                self.prefix,
+                self.on_submit,
+                self.on_skip,
+                placeholder=self.placeholder(task),
+                numpad_digits=keys.digits if keys else None,
+                attempt=state[self.key("attempt")],
+                numpad_left=keys.left if keys else ("ok",),
+                numpad_auto=keys.auto_submit if keys else True,
+            )
 
         if state.get(self.key("hint")):
             st.warning(self.hint(task))

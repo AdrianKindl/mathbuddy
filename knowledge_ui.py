@@ -32,6 +32,7 @@ from stats import Kind
 from tasks import LEVELS
 from ui_components import (
     EXAMPLE_SEED,
+    NumpadKeys,
     back_button,
     card_header,
     example_box,
@@ -86,6 +87,8 @@ PRACTICE = Practice(
     show_feedback=_show_feedback,
     hint=lambda task: IGNORED_HINT,
     placeholder=lambda task: "Whole number",
+    # Spec 023: trick answers are whole and never negative, like Tests.
+    numpad=lambda task: NumpadKeys(digits=len(str(abs(task.answer)))),
     length=ROUND_LENGTH,
 )
 
