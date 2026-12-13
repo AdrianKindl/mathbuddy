@@ -20,6 +20,7 @@ from stats import Kind
 from tasks import LEVELS
 from ui_components import (
     EXAMPLE_SEED,
+    NumpadKeys,
     answer_flash,
     answer_focus,
     answer_form,
@@ -65,6 +66,8 @@ from trainer_tasks import (
     SPECIAL_TRAININGS,
     AnswerKind,
     Topic,
+    TrainerTask,
+    format_answer,
     generate_task,
 )
 
@@ -119,7 +122,22 @@ END_MESSAGES = {
 
 RESULT_WORDS = {Outcome.CORRECT: "Correct", Outcome.WRONG: "Wrong", Outcome.SKIPPED: "Skipped"}
 
+# Spec 023: the key left of the 0 on the touch numpad. No Trainer answer is negative.
+NUMPAD_LEFT = {
+    AnswerKind.WHOLE: ("ok",),
+    AnswerKind.DECIMAL: (".",),
+    AnswerKind.MONEY: (".",),
+    AnswerKind.FRACTION: ("/",),
+}
+
 state = st.session_state
+
+
+def numpad_for(task: TrainerTask) -> NumpadKeys:
+    """The touch numpad for a task: its left key, and the digit count of the
+    answer as it is shown (14.8 -> 3, €10.20 -> 4, 13/9 -> 3), for the automatic submit."""
+    digits = sum(character.isdigit() for character in format_answer(task))
+    return NumpadKeys(digits=max(1, digits), left=NUMPAD_LEFT[task.kind])
 
 
 def _utc_now() -> datetime:
@@ -210,18 +228,40 @@ def leave() -> None:
 # possible to when the action arrived ---
 
 
+def _session_running() -> bool:
+    """False once the session has ended: it is saved or discarded, and cleared.
+
+    A tap that was already on its way at that moment still reaches the old
+    button's callback on the next rerun (like 018 for Tests, spec 023).
+    """
+    session = state.get("tr_session")
+    return (
+        state.get("tr_phase") == "running"
+        and session is not None
+        and session.status == Status.RUNNING
+        and state.get("tr_task") is not None
+    )
+
+
 def _on_submit() -> None:
     now = _utc_now()
+    if not _session_running():
+        return
     _apply(*submit_answer(state.tr_session, state.tr_task, state.tr_answer, now))
 
 
 def _on_skip() -> None:
     now = _utc_now()
+    if not _session_running():
+        return
     _apply(*skip_task(state.tr_session, state.tr_task, now))
 
 
 def _on_abort() -> None:
-    _end_early(_utc_now())
+    now = _utc_now()
+    if not _session_running():
+        return
+    _end_early(now)
 
 
 def _on_cancel_countdown() -> None:
@@ -442,7 +482,17 @@ def render_running() -> None:
     else:
         st.subheader(task.text, anchor=False)
 
-    answer_form("tr_", _on_submit, _on_skip, placeholder=PLACEHOLDERS[task.kind])
+    keys = numpad_for(task)  # spec 023: the touch numpad gets the digit count only
+    answer_form(
+        "tr_",
+        _on_submit,
+        _on_skip,
+        placeholder=PLACEHOLDERS[task.kind],
+        numpad_digits=keys.digits,
+        attempt=state.tr_attempt,
+        numpad_left=keys.left,
+        numpad_auto=keys.auto_submit,
+    )
 
     if state.tr_show_hint:
         st.warning(ANSWER_HINTS[task.kind])

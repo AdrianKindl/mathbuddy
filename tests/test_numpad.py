@@ -209,7 +209,9 @@ def test_select_and_result_screens_draw_no_numpad():
 
 
 def test_only_the_running_tests_screen_asks_for_a_numpad():
-    """Trainer, Tricks and Textbook practice are out of scope (they need decimals)."""
+    """Spec 022 limited the numpad to Tests. Spec 023 adds the Trainer
+    (trainer_ui.py) and Tricks / Textbook practice (practice_ui.py); the answer
+    forms of other screens still draw none."""
     callers = []
     for path in ROOT.glob("*.py"):
         if path.name == "install_trainer.py":
@@ -218,7 +220,7 @@ def test_only_the_running_tests_screen_asks_for_a_numpad():
             if (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "answer_form"
                     and any(keyword.arg == "numpad_digits" for keyword in node.keywords)):  # fmt: skip
                 callers.append(path.name)
-    assert callers == ["app.py"]
+    assert sorted(callers) == ["app.py", "practice_ui.py", "trainer_ui.py"]
     running = next(
         node for node in ast.parse(APP.read_text(encoding="utf-8")).body
         if isinstance(node, ast.FunctionDef) and node.name == "render_running"

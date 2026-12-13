@@ -442,7 +442,26 @@
   let lockedUntil = 0;
   let echoAttempt = null; // the attempt whose answer is still shown in the field
 
+  // Sudoku (spec 023): the numpad fills the selected empty cell of the grid.
+  const CELLS = ".st-key-sudoku_grid input";
+  let selectedCell = null;
+  let selectedIndex = 0;
+  function selectCell(field) {
+    doc.querySelectorAll(".mb-selected").forEach((box) => box.classList.remove("mb-selected"));
+    selectedCell = field;
+    const box = field && field.closest('[data-testid="stTextInputRootElement"]');
+    if (box) box.classList.add("mb-selected");
+  }
+  function cellField() {
+    if (!selectedCell || !selectedCell.isConnected) {
+      // A right number turns its cell into text: the next empty cell takes its place.
+      const cells = [...doc.querySelectorAll(CELLS)];
+      selectCell(cells[Math.min(selectedIndex, cells.length - 1)] || null);
+    }
+    return selectedCell;
+  }
   function numpadField(pad) {
+    if (pad.dataset.mbTarget === "cell") return cellField();
     const prefix = pad.dataset.mbPrefix || "";
     return doc.querySelector(`.st-key-${prefix}answer input`);
   }
@@ -477,11 +496,23 @@
   function numpadLocked(pad) {
     return pad.dataset.mbAttempt === lockedAttempt && Date.now() < lockedUntil;
   }
+  function commitCell(pad, field, digit) {
+    // Like typing the number and pressing Enter: the cell's own on_change decides.
+    selectedIndex = [...doc.querySelectorAll(CELLS)].indexOf(field);
+    lockedAttempt = pad.dataset.mbAttempt;
+    lockedUntil = Date.now() + NUMPAD_UNLOCK_MS;
+    numpadType(field, digit);
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
+  }
   function numpadPress(key) {
     const pad = key.closest("[data-mb-numpad]");
     const field = pad && numpadField(pad);
     if (!field || numpadLocked(pad)) return;
     const value = key.dataset.mbKey;
+    if (pad.dataset.mbTarget === "cell") {
+      if (/^\d$/.test(value)) commitCell(pad, field, value);
+      return;
+    }
     const current = field.value || "";
     if (value === "back") {
       if (current) numpadType(field, current.slice(0, -1));
@@ -491,11 +522,29 @@
       numpadSubmit(pad);
       return;
     }
+    if (value === "minus") {
+      // A minus sign at the front, on or off, at any time (spec 023).
+      numpadType(field, current.startsWith("-") ? current.slice(1) : `-${current}`);
+      return;
+    }
+    if (value === ".") {
+      // Once, not in a fraction; typed first it becomes "0.".
+      if (current.includes(".") || current.includes("/")) return;
+      numpadType(field, /\d$/.test(current) ? `${current}.` : `${current}0.`);
+      return;
+    }
+    if (value === "/") {
+      // Once, after a digit, not in a decimal.
+      if (current.includes("/") || current.includes(".") || !/\d$/.test(current)) return;
+      numpadType(field, `${current}/`);
+      return;
+    }
+    // A digit. Only digits count for the automatic submit, not "-", "." or "/".
     const digits = Number(pad.dataset.mbDigits) || 0;
-    if (digits && current.length >= digits) return;
-    const next = current + value;
-    numpadType(field, next);
-    if (digits && next.length >= digits) numpadSubmit(pad); // automatic submit
+    const typed = current.replace(/\D/g, "").length;
+    if (digits && typed >= digits) return;
+    numpadType(field, current + value);
+    if (digits && typed + 1 >= digits) numpadSubmit(pad); // automatic submit
   }
   function pressedState(key) {
     key.classList.add("is-pressed");
@@ -506,12 +555,22 @@
   function prepareNumpad() {
     if (!touch.matches) return;
     doc.querySelectorAll("[data-mb-numpad]").forEach((pad) => {
-      const field = numpadField(pad);
-      if (!field) return;
-      if (field.getAttribute("inputmode") !== "none") field.setAttribute("inputmode", "none");
-      if (!field.hasAttribute("readonly")) field.setAttribute("readonly", "");
-      if (doc.activeElement === field) field.blur();
-      clearEcho(pad, field);
+      const cells = pad.dataset.mbTarget === "cell";
+      const fields = cells ? [...doc.querySelectorAll(CELLS)] : [numpadField(pad)];
+      fields.forEach((field) => {
+        if (!field) return;
+        if (field.getAttribute("inputmode") !== "none") field.setAttribute("inputmode", "none");
+        if (!field.hasAttribute("readonly")) field.setAttribute("readonly", "");
+        if (doc.activeElement === field) field.blur();
+      });
+      if (cells) cellField(); // always one cell selected
+      else if (fields[0]) clearEcho(pad, fields[0]);
+      // A numpad that appears below the fold (Number Chain, Sudoku 9 x 9) is
+      // brought into view once, so every key can be reached at once (spec 023).
+      if (!pad.__mbShown) {
+        pad.__mbShown = true;
+        if (pad.getBoundingClientRect().bottom > window.innerHeight) pad.scrollIntoView({ block: "end" });
+      }
     });
   }
   if (!doc.__mbNumpadBound) {
@@ -519,6 +578,13 @@
     // Capture phase on the document, like the logo (021): it works however
     // often Streamlit redraws the keys, and nothing on the way can stop it.
     doc.addEventListener("pointerdown", (event) => {
+      // Sudoku on a touch device: tapping an empty cell selects it, no keyboard.
+      const cell = event.target.closest && event.target.closest(CELLS);
+      if (cell && touch.matches && doc.querySelector('[data-mb-numpad][data-mb-target="cell"]')) {
+        event.preventDefault();
+        selectCell(cell);
+        return;
+      }
       const key = event.target.closest && event.target.closest("[data-mb-numpad] [data-mb-key]");
       if (!key) return;
       event.preventDefault(); // no focus, no keyboard, no text selection

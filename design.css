@@ -1945,7 +1945,7 @@ body,
   }
 }
 
-/* ---------- 21. Numpad for the running test on touch devices (spec 022) ---------- */
+/* ---------- 21. Numpad on touch devices: Tests (spec 022), every screen with a number (spec 023) ---------- */
 
 /* Laptops and desktops: no numpad, and its block takes no space. */
 [data-testid="stElementContainer"]:has(.mb-numpad) {
@@ -2015,12 +2015,36 @@ body,
   .mb-numpad .mb-key-back.is-pressed {
     background: color-mix(in srgb, var(--mb-red) 36%, transparent);
   }
+  /* Spec 023: a decimal point, fraction bar or minus in the left cell, tinted
+     like OK; two of them share the cell as half-width keys. */
+  .mb-numpad :is(.mb-key-point, .mb-key-slash, .mb-key-minus) {
+    background: color-mix(in srgb, var(--mb-primary) 18%, transparent);
+    color: var(--mb-primary-ink);
+    font-size: 1.6rem;
+  }
+  .mb-numpad :is(.mb-key-point, .mb-key-slash, .mb-key-minus):active,
+  .mb-numpad :is(.mb-key-point, .mb-key-slash, .mb-key-minus).is-pressed {
+    background: color-mix(in srgb, var(--mb-primary) 34%, transparent);
+  }
+  .mb-numpad .mb-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .mb-numpad .mb-split button {
+    min-width: 0;
+  }
+  /* Sudoku: one key per number; the selected empty cell is marked. */
+  .stApp .st-key-sudoku_grid [data-testid="stTextInputRootElement"].mb-selected {
+    border-color: var(--mb-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mb-primary) 35%, transparent);
+  }
   /* The answer that was just sent stays shown over the (now empty) field until
      the next task arrives; it never takes a tap. */
-  .stApp .st-key-answer [data-testid="stTextInputRootElement"][data-mb-echo] {
+  .stApp [data-testid="stTextInputRootElement"][data-mb-echo] {
     position: relative;
   }
-  .stApp .st-key-answer [data-testid="stTextInputRootElement"][data-mb-echo]::after {
+  .stApp [data-testid="stTextInputRootElement"][data-mb-echo]::after {
     content: attr(data-mb-echo);
     position: absolute;
     inset: 0;
@@ -2040,7 +2064,13 @@ body,
   .stApp:has([data-mb-numpad]) [data-testid="stColumn"]:has(.st-key-submit) {
     display: none;
   }
-  .stApp:has([data-mb-numpad]) .st-key-answer [data-testid="InputInstructions"] {
+  /* Spec 023: the other screens hide Submit only when their numpad has OK;
+     with ".", "/" or "−" in its place the Submit button stays under the keys. */
+  .stApp:has([data-mb-numpad][data-mb-ok]) [data-testid="stColumn"]:has(:is(.st-key-tr_submit, .st-key-kn_submit, .st-key-tb_submit)),
+  .stApp:has([data-mb-numpad][data-mb-ok]) .st-key-chain_submit {
+    display: none;
+  }
+  .stApp:has([data-mb-numpad]) :is(.st-key-answer, .st-key-tr_answer, .st-key-kn_answer, .st-key-tb_answer, .st-key-chain_answer) [data-testid="InputInstructions"] {
     display: none;
   }
   /* It all fits on a small phone (375 x 667): the tab bar is hidden during the
@@ -2066,10 +2096,10 @@ body,
     height: 48px;
     font-size: 1.25rem;
   }
-  .stApp:has([data-mb-numpad]) .st-key-answer [data-testid="stTextInputRootElement"] {
+  .stApp:has([data-mb-numpad]) :is(.st-key-answer, .st-key-tr_answer, .st-key-kn_answer, .st-key-tb_answer, .st-key-chain_answer) [data-testid="stTextInputRootElement"] {
     min-height: 54px;
   }
-  .stApp:has([data-mb-numpad]) .st-key-answer input {
+  .stApp:has([data-mb-numpad]) :is(.st-key-answer, .st-key-tr_answer, .st-key-kn_answer, .st-key-tb_answer, .st-key-chain_answer) input {
     height: 50px;
   }
   .stApp:has([data-mb-numpad]) [data-testid="stForm"] [data-testid="stHorizontalBlock"] button {

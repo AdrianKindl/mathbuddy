@@ -57,7 +57,9 @@ from ui_components import (
     answer_flash,
     answer_focus,
     answer_form,
+    cell_numpad_html,
     example_box,
+    numpad_html,
     pick,
     tile_grid,
 )
@@ -520,6 +522,11 @@ def on_chain_start() -> None:
 
 
 def on_chain_submit() -> None:
+    # Only while a chain waits for its answer: a second tap that was already on
+    # its way must not answer the next chain, which was not even shown (spec 023).
+    if "chain" not in state or state.get("chain_phase") != "answer":
+        return
+    state.chain_attempt = state.get("chain_attempt", 0) + 1  # the numpad's next task
     game, outcome = numberchain.answer(state.chain, state.chain_answer, state.chain_rng)
     state.chain_hint = outcome == numberchain.Outcome.IGNORED
     if outcome == numberchain.Outcome.IGNORED:
@@ -876,6 +883,9 @@ def render_sudoku(game: sudoku.Game) -> None:
                 columns = st.columns(variant.size, gap=None)
                 for col in range(variant.size):
                     render_cell(columns[col], game, row, col)
+    if game.status == sudoku.Status.RUNNING:
+        # Spec 023: on touch devices a key fills the selected empty cell.
+        st.html(cell_numpad_html(variant.size, state.get("game_attempt", 0)))
     render_game_flash()
 
 
@@ -1208,6 +1218,9 @@ def render_chain(game: numberchain.Game) -> None:
     if phase == "answer":
         with st.form("chain_form", clear_on_submit=True, border=False):
             st.text_input("Your result", key="chain_answer", autocomplete="off")
+            # Spec 023: the touch numpad; a chain's result is a whole number from 1.
+            digits = len(str(abs(game.chain.result)))
+            st.html(numpad_html("chain_", digits, state.get("chain_attempt", 0)))
             st.form_submit_button(
                 "Submit", key="chain_submit", type="primary", on_click=on_chain_submit
             )
